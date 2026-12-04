@@ -5,6 +5,8 @@
 
 namespace cfg {
     std::atomic<bool> g_autoUpdate{true};
+    std::atomic<bool> g_unlockMember{true};
+    std::atomic<bool> g_bypassEntitlement{true};
 
     static std::wstring iniDir() {
         wchar_t buf[MAX_PATH]{};
@@ -20,6 +22,8 @@ namespace cfg {
     void load() {
         auto p = iniPath();
         g_autoUpdate = GetPrivateProfileIntW(L"general", L"auto_update_check", 1, p.c_str()) != 0;
+        g_unlockMember = GetPrivateProfileIntW(L"general", L"unlock_member", 1, p.c_str()) != 0;
+        g_bypassEntitlement = GetPrivateProfileIntW(L"general", L"bypass_entitlement", 1, p.c_str()) != 0;
     }
 
     void save() {
@@ -28,6 +32,8 @@ namespace cfg {
         auto p = iniPath();
         if (p.empty()) return;
         WritePrivateProfileStringW(L"general", L"auto_update_check", g_autoUpdate ? L"1" : L"0", p.c_str());
+        WritePrivateProfileStringW(L"general", L"unlock_member", g_unlockMember ? L"1" : L"0", p.c_str());
+        WritePrivateProfileStringW(L"general", L"bypass_entitlement", g_bypassEntitlement ? L"1" : L"0", p.c_str());
     }
 
     std::wstring config_path() { return iniPath(); }

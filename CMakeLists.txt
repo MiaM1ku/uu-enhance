@@ -22,6 +22,7 @@ add_library(uu_version SHARED
     src/dllmain.cpp
     src/proxy.cpp
     src/hooks.cpp
+    src/entitlement.cpp
     src/config.cpp
     src/resolver.cpp
     src/hookset.cpp
@@ -40,6 +41,7 @@ set_property(SOURCE
     src/dllmain.cpp
     src/proxy.cpp
     src/hooks.cpp
+    src/entitlement.cpp
     src/config.cpp
     src/resolver.cpp
     src/hookset.cpp

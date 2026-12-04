@@ -12,7 +12,8 @@
 
 #define WM_TRAY         (WM_APP + 17)
 #define WM_UPDATE_FOUND (WM_APP + 18)
-enum { ID_GITHUB = 1, ID_UPDATE_DL = 4, ID_UPDATE_NOW = 5, ID_AUTO_UPDATE = 6 };
+enum { ID_GITHUB = 1, ID_UPDATE_DL = 4, ID_UPDATE_NOW = 5, ID_AUTO_UPDATE = 6,
+       ID_UNLOCK_MEMBER = 7, ID_BYPASS_ENT = 8 };
 
 static HWND  g_wnd = nullptr;
 static NOTIFYICONDATAW g_nid{};
@@ -22,6 +23,11 @@ static void show_menu(HWND hwnd) {
     HMENU m = CreatePopupMenu();
 
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"被控期间仍可远控其他主机");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING | (cfg::g_unlockMember.load() ? MF_CHECKED : 0),
+                ID_UNLOCK_MEMBER, L"会员状态伪装（全球会员 / 2099-12-31）");
+    AppendMenuW(m, MF_STRING | (cfg::g_bypassEntitlement.load() ? MF_CHECKED : 0),
+                ID_BYPASS_ENT, L"放行画质·帧率·码率·中继权益");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
 
     {
@@ -77,6 +83,14 @@ static void show_menu(HWND hwnd) {
         cfg::g_autoUpdate = !cfg::g_autoUpdate.load();
         cfg::save();
         if (cfg::g_autoUpdate.load()) update::check_async();
+    } else if (cmd == ID_UNLOCK_MEMBER) {
+        cfg::g_unlockMember = !cfg::g_unlockMember.load();
+        cfg::save();
+        uu_log("unlock_member=%d (重新登录或切换账号后生效)", (int)cfg::g_unlockMember.load());
+    } else if (cmd == ID_BYPASS_ENT) {
+        cfg::g_bypassEntitlement = !cfg::g_bypassEntitlement.load();
+        cfg::save();
+        uu_log("bypass_entitlement=%d (立即生效)", (int)cfg::g_bypassEntitlement.load());
     }
 }
 

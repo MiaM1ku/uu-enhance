@@ -66,10 +66,12 @@ src/           补丁本体
   dllmain.cpp  入口：代理转发 + 后台线程
   proxy.cpp    version.dll 17 个导出转发
   hooks.cpp    被控期间仍可远控：isControlled 窄绕过 + 设备卡片渲染
+  entitlement.cpp 会员状态伪装 + 权益判定放行（画质/帧率/码率/中继/多通道）
   resolver.cpp 抗更新定位器（字符串 + .pdata）
   tray.cpp     系统托盘菜单（默认不启动）
   config.cpp   ini 读写
-  offsets.h    4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
+  offsets.h    4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
+               以及 4.49.0 的会员字段偏移与权益判定 RVA（ver::kEnt）
 
 installer/     一键安装器
   installer.cpp  GUI + 自动查找 + 释放/卸载 + 更新检查
@@ -80,21 +82,69 @@ installer/     一键安装器
 vendor/minhook/ MinHook 源码
 ```
 
+## 会员 / 权益解锁（entitlement.cpp）
+
+4.49.0 起客户端有两套权益体系：`login_model`（会员档位）和 `user_entitlement_model`
+（23 项 feature 快照，RVA `0x4198EF0` 起的 24 字节表：`{u32 feature, char* key, u64 max}`）。
+本模块在**本地**把免费账号当成「全球会员，有效期 2099-12-31」，并把权益判定钉成 allowed。
+
+会员字段在 login_model 对象 +0x800 起那块结构里（由 `user_info_query` 回调 `0x9332A0` 整体写入）：
+
+| 偏移 | 类型 | 含义 |
+| --- | --- | --- |
+| `+0x868` | qword | `member_expired_at`（有效期，秒/毫秒自适应） |
+| `+0x7F0` | qword | 同一份有效期的镜像（apply 里同源写入） |
+| `+0x870` | dword | `member_type` 0=免费 1=个人 2=全球 |
+| `+0x874` | dword | `member_status` 0~3，3=过期 |
+| `+0x8B4` | byte | `has_member_info` |
+
+hook 点（全部在 `ver::kEnt` 里，只有 4.49.0.6162 填了值）：
+
+| RVA | 函数 | 处理 |
+| --- | --- | --- |
+| `0x9332A0` | `user_info_query` 落地 | 调完原函数后覆写上面五个字段 |
+| `0x932610` | `member_type()` | 直接返回 2 |
+| `0x9325F0` | `display_status()` | 直接返回 1 |
+| `0x933CD0` | `is_member()` | 返回 true |
+| `0x933CF0` | `is_expired()`（status==3） | 返回 false |
+| `0x110CB90` | `screen_quality_entitlement(out,model,quality,ctx)` | 判定改 allowed |
+| `0x110CE90` | `screen_refresh_rate_entitlement(out,model,fps,ctx)` | 判定改 allowed |
+| `0x110BC50` | `screen_custom_bitrate_entitlement(out,model,mbps)` | 判定改 allowed |
+| `0x0D189D0` | `feature_enabled_entitlement(out,rule,feature,ctx)` | 判定改 allowed（覆盖 23 项：中继、多通道、观看模式…） |
+| `0x110DE70` | `screen_refresh_rate_limit(rule,fps,ctx)` | 返回请求帧率（不降级） |
+| `0x110C390` | `screen_custom_bitrate_limit(rule,service_mbps,ctx)` | 返回服务端上限（不吃会员上限） |
+
+判定结构固定 16 字节：`+0 allowed(u8) +4 code(u32) +8 has_value(u8) +12 block_reason(u32)`；
+允许分支由 `0x140D186D0` 写、拒绝分支由 `0x140D18D50` 写，两边同布局，所以直接改 `+0/+8/+12` 就行。
+
+画质/帧率的「上限收敛」不用单独 hook：`screen_quality_limit(0x110D9D0)`、
+`screen_refresh_rate_limit(0x110DE70)` 在判定为 allowed 时会自己走 unchanged 分支
+（`if (*decision != 0 || rule+96 == 0) return requested;`）。
+
+**作用边界**：本模块只改本地模型与本地判定。连接握手时客户端会把权益快照
+塞进 `ConnectOptions.entitlement_data`（`streamer_controller_wrapper`，`0x965250` 里
+`[session_params+0xA0]` 拷进 pb），对端/信令按收到的快照判 `peer_state unavailable`
+（`reject_reason=2` → feature 14 multi_channel、`3` → feature 13 international_connect）。
+那条路径由对端决定，本地不能单方面改；要动就得伪造 attach 的那份 pb 表。
+
+托盘菜单两个开关：`unlock_member`（会员字段，切账号/重登后生效）与
+`bypass_entitlement`（权益判定，立即生效），写进 `%ProgramData%\uu-enhance\uu-enhance.ini`。
+
 ## 适配 GameViewer 新版本
 
-4.40 起只保留「被控期间仍可远控其他主机」。版本表在 `src/offsets.h`（当前支持 4.42.1.2835 / 4.40.1.2090 / 4.40.0.1780）。未知版本或 SizeOfImage 对不上会拒绝安装 RVA hook。
+4.40 起只保留「被控期间仍可远控其他主机」。版本表在 `src/offsets.h`（当前支持 4.49.0.6162 / 4.42.1.2835 / 4.40.1.2090 / 4.40.0.1780）。未知版本或 SizeOfImage 对不上会拒绝安装 RVA hook。
 
-1. 拿到新版 GameViewer.exe，用 IDA 打开
-2. HomePageContent 构造里 `this+0x30` 是次虚表（`??_7HomePageContent@home@client_ui@@6B@_1`）。槽 `+0xE0` 是 `isControlled()`，4.40 实现为 `movzx eax, [rcx+0FAh]; ret`
-3. 只在「提交连接 / 发起远控保护」两处对 `isControlled()` 撒谎。这两处都走命令分发器：4.40 是 `sub_1402D26C0`（ret `0x2D270D`），4.42.1 是 `sub_1402D7B90`（`startRemoteAssist` / `startCloudDeviceAdd` / `startCloudDeviceMarket` 都经它，ret `0x2D7BDD`）；返回地址取 `call [rax+0E0h]` 的下一条。分发器被控分支只做「收起被控窗口 + 不跑回调」，真正收起被控页的其它调用点仍拿真值
-4. `DeviceDesktopScene::render`：`DeviceDetailViewData+0x60` 是 platform（1=Win，4=Mac）。`+0x69=0` 会画「该设备不允许被控」，`+0x6a=1` 会藏进入桌面。hook 只在 render 期间改成允许=1、被控=0，返回后恢复。4.40 render @ `0x3F96B0`，4.42.1 @ `0x3FF0B0`。操作区：4.40 是 `+0x8f`（允许）/ `+0x90`（被控）；4.42.1 外层门是 `+0x8C`（show/hide a1+120），`+0x8D` 是启用样式需置 1，`+0x8E` 是能力位不能清零（`deviceActionControlledOff=0` 跳过）。4.42.1 底部工具栏（观看模式/文件传输等）另走 `+0xD8` 的 8 字节数组：每项 `DWORD toolId`、`+4` 启用、`+5` 是否上底栏。被控时 `+4` 被清成 0（按钮还在，但是灰的）。render hook 只置 `+4=1`：出栏集合跟官方一致，布局不动，灰按钮变可用。**不要置 `+5`**——`DesktopBottomWidget::update` 拿 `+5` 做集合 diff，集合一变就整套重建按钮，官方收在「更多工具」里的项会被一起拉到 680px 宽的底栏上，7 个 137px 的按钮加一个 52px 的「更多」放不下，全挤成一排
+1. 拿到新版 GameViewer.exe（注意是 `bin\GameViewer.exe`，不是根目录的启动器），用 IDA 打开
+2. HomePageContent 构造里 `this+0x30` 是次虚表（`??_7HomePageContent@home@client_ui@@6B@_1`）。4.40/4.42.1 槽 `+0xE0` 是 `isControlled()`（`movzx eax, [rcx+0FAh]; ret`），4.49.0 移到槽 `+0xF0`（`movzx eax, byte ptr [rcx+10Ah]; ret`，RVA `0x2EED40`）
+3. 只在「提交连接 / 发起远控保护」两处对 `isControlled()` 撒谎。这两处都走命令分发器：4.40 是 `sub_1402D26C0`（ret `0x2D270D`），4.42.1 是 `sub_1402D7B90`（ret `0x2D7BDD`），4.49.0 是 `sub_1402F8240`（`startRemoteAssist` / `startCloudDeviceAdd` / `startCloudDeviceMarket` 都经它，ret `0x2F828D`）；返回地址取 `call [rax+slot]` 的下一条。分发器被控分支只做「收起被控窗口 + 不跑回调」，真正收起被控页的其它调用点仍拿真值
+4. `DeviceDesktopScene::render`：`DeviceDetailViewData+0x60` 是 platform（1=Win，4=Mac，8=Linux）。`+0x69=0` 会画「该设备不允许被控」，`+0x6a=1` 会藏进入桌面。hook 只在 render 期间改成允许=1、被控=0，返回后恢复。4.40 render @ `0x3F96B0`，4.42.1 @ `0x3FF0B0`，4.49.0 @ `0x432660`。操作区：4.40 是 `+0x8f`（允许）/ `+0x90`（被控）；4.42.1 起外层门是 `+0x8C`（show/hide a1+120），`+0x8D` 是启用样式需置 1，`+0x8E` 是能力位不能清零（`deviceActionControlledOff=0` 跳过）。底部工具栏（观看模式/文件传输等）另走 `+0xD8` 工具数组：每项 `DWORD toolId`、`+4` 启用、`+5` 是否上底栏（4.42.1 步长 8 字节，4.49.0 新增 `+8 DWORD badge` 步长 12 字节）。被控时 `+4` 被清成 0（按钮还在，但是灰的）。render hook 只置 `+4=1`：出栏集合跟官方一致，布局不动，灰按钮变可用。**不要置 `+5`**——`DesktopBottomWidget::update` 拿 `+5` 做集合 diff，集合一变就整套重建按钮，官方收在「更多工具」里的项会被一起拉到 680px 宽的底栏上，7 个 137px 的按钮加一个 52px 的「更多」放不下，全挤成一排
 
 ### 被控时底栏工具点了没反应
 
-拦截点不在信号层也不在 model——点击从按钮经四跳信号（toolId 直传）到 `DeviceDesktopView::onDeviceTool`（RVA `0x409620`），交给 presenter 后，`DeviceDetailPresenter::onDeviceTool`（RVA `0xA8C720`）开头先现场构建「已发布工具」列表再查表：
+拦截点不在信号层也不在 model——点击从按钮经四跳信号（toolId 直传）到 `DeviceDesktopView::onDeviceTool`（4.42.1 `0x409620`，4.49.0 `0x43C4F0`），交给 presenter 后，`DeviceDetailPresenter::onDeviceTool`（4.42.1 `0xA8C720`，4.49.0 `0xB510A0`）开头先现场构建「已发布工具」列表再查表：
 
-- **启用判定 `isToolEnabled`（4.42.1 RVA `0xA88B90`）**：签名 `(presenter, toolId, hasSession)`。toolId 0-3（观看/文件传输/端口/终端）在 `hasSession=1` 时判 0；本机被控时 presenter+0x18 有入站会话，`hasSession=1`，这四个工具就全被压掉。toolId>3（重启/电源）不受影响——所以被控时日志里 id=5,6 的 `en=1`、id=0-3 的 `en=0`，数据层 `+0xD8` 数组的 `+4` 与之同源。查表没过就 `reason=not_published` 拒绝（Warning 级日志，默认看不见，界面毫无提示）。
-- **按钮 state 被禁用**：`DesktopButton` 的启用状态设置（RVA `0x6B6D80`）把 state 置 3，`DesktopButton::event`（RVA `0x6B6920`）在 state==3 时直接丢鼠标事件。
+- **启用判定 `isToolEnabled`（4.42.1 `0xA88B90`，4.49.0 `0xB4D400`）**：签名 `(presenter, toolId, hasSession)`。toolId 0-3（观看/文件传输/端口/终端）在 `hasSession=1` 时判 0；本机被控时 presenter+0x18 有入站会话，`hasSession=1`，这四个工具就全被压掉。toolId>3（重启/电源）不受影响——所以被控时日志里 id=5,6 的 `en=1`、id=0-3 的 `en=0`，数据层 `+0xD8` 数组的 `+4` 与之同源。查表没过就 `reason=not_published` 拒绝（Warning 级日志，默认看不见，界面毫无提示）。
+- **按钮 state 被禁用**：`DesktopButton` 的启用状态设置（4.42.1 `0x6B6D80`，4.49.0 `0x7203B0`）把 state 置 3，`DesktopButton::event`（4.42.1 `0x6B6920`，4.49.0 `0x71FB40`）在 state==3 时直接丢鼠标事件。
 
 修法两处 hook：`isToolEnabled` 转发时把 `hasSession` 强制当 0（设备能力判定 `sub_140A85BA0` 和云设备 toolId=4 的平台检查原样保留）；`DesktopButton` 启用状态恒按启用处理。**不要**用 `startRemoteAssist` 直连观看模式——那是"开始协助"的入口，会跳到协助流程而不是直接以仅观看模式连上主机；观看模式的正确路径是 presenter case 0 → `home_frame_model`（presenter+0x28，仅 NULL 检查，被控时非空）→ dispatch `"view_mode"` 请求，修好启用判定后这条原路就能走通。
 5. 布局守卫：`SizeOfImage` + 字符串 `startRemoteAssist: device data is not init, return` 和 `control_mode_switch`
