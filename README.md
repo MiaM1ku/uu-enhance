@@ -48,7 +48,6 @@
 [general]
 unlock_member=1        ; 会员状态伪装（全球会员 / 2099-12-31）
 bypass_entitlement=1   ; 放行画质·帧率·码率·中继权益
-auto_update_check=1    ; 安装器启动时检查新版本
 ```
 
 改 `0` 关掉对应功能；ini 路径每次启动都会打进 DebugView 日志（`config C:\ProgramData\uu-enhance\uu-enhance.ini`）。会员字段要等切账号或重新登录才落地，权益判定在下次启动生效。

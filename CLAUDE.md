@@ -70,8 +70,7 @@ src/           补丁本体
   sig.cpp      特征码扫描（.text 里定位函数入口，小版本更新靠它，不用改版本表）
   signatures.h 自动生成的特征码（scripts/gen_sigs.py emit 产出，勿手改）
   resolver.cpp 抗更新定位器（字符串 + .pdata）
-  tray.cpp     系统托盘菜单 —— **自 v1.3.2 起 `start_tray()` 不再被调用，是死代码**，别照着它写文档
-  config.cpp   ini 读写
+  config.cpp   ini 读写（unlock_member / bypass_entitlement，无 UI，首次运行写出默认值）
   offsets.h    4.50.0 / 4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
                以及 4.50.0 / 4.49.0 的会员字段偏移与权益判定 RVA（ver::kEnt）；只是快路径，
                实际以 signatures.h 校验为准
@@ -132,7 +131,8 @@ hook 点（全部在 `ver::kEnt` 里，只有 4.49.0.6162 填了值）：
 （`reject_reason=2` → feature 14 multi_channel、`3` → feature 13 international_connect）。
 那条路径由对端决定，本地不能单方面改；要动就得伪造 attach 的那份 pb 表。
 
-两个开关在 `%ProgramData%\uu-enhance\uu-enhance.ini`（**没有界面**：v1.3.2 起托盘不再启动）：
+两个开关在 `%ProgramData%\uu-enhance\uu-enhance.ini`（**没有界面**：v1.3.2 起托盘不再启动，
+v1.5.3 把 `tray.cpp` / `update.cpp` / `session.h` 连同 `debug_snapshot` 一并删了，别再找它们）：
 `unlock_member` 控制会员字段伪装（切账号/重登后生效）、`bypass_entitlement` 控制权益判定（下次启动生效）。
 `cfg::load()` 首次运行会写出默认值，并把 ini 路径打进日志，方便用户直接改。
 

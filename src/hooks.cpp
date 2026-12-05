@@ -1,7 +1,5 @@
 #include <windows.h>
 #include <string>
-#include <vector>
-#include <mutex>
 #include <cstdint>
 #include <intrin.h>
 #include "MinHook.h"
@@ -10,15 +8,12 @@
 #include "log.h"
 #include "resolver.h"
 #include "hookset.h"
-#include "session.h"
 #include "entitlement.h"
 #include "sig.h"
 #include "signatures.h"
 
 // 4.40：只绕过「本机已被控时禁止再当主控」。
 // isControlled() 本身仍返回真值，被控页收起/展开不受影响。
-
-static uintptr_t g_gvBase = 0;
 
 // HomePageContent 次对象上的 isControlled()：读一字节被控标志。
 // 虚表槽 0xE0（4.49.0 为 0xF0），实现经 thunk 跳到这里。
@@ -119,15 +114,12 @@ static unsigned char __fastcall h_toolEnabled436(void* presenter, unsigned int t
     return o_toolEnabled436 ? o_toolEnabled436(presenter, toolId, 0) : 0;
 }
 
-static std::mutex g_dbgMtx;
-static std::vector<HookStat> g_hookStats;
-static std::wstring g_gvVersion;
 static bool g_verKnown = false;
 
+// hookset 需要记录器接口；成败本来就在 install_at / install 里打日志了，这里只补一条失败汇总。
 struct InProcRecorder : hookset::IRecorder {
-    void record(const char* name, void* addr, const char* how, bool ok) override {
-        std::lock_guard<std::mutex> lk(g_dbgMtx);
-        g_hookStats.push_back({ name, addr, how, ok });
+    void record(const char* name, void*, const char*, bool ok) override {
+        if (!ok) uu_log("hook %s: not installed", name);
     }
 };
 
@@ -178,8 +170,6 @@ void install_hooks(uintptr_t base) {
     std::wstring vs = cfg::exe_version();
     const ver::VerSet& Vp = ver::pick(vs.c_str());
     g_verKnown = (!vs.empty() && vs == Vp.version);
-    g_gvBase = base;
-    g_gvVersion = vs.empty() ? L"?" : vs;
     uu_log("GameViewer version=%ls known=%d", vs.empty() ? L"?" : vs.c_str(), (int)g_verKnown);
 
     // 未知版本也继续：下面靠特征码现场定位，定位不全再放弃
@@ -263,12 +253,3 @@ void install_hooks(uintptr_t base) {
     uu_log("install_hooks done");
 }
 
-DebugInfo debug_snapshot() {
-    std::lock_guard<std::mutex> lk(g_dbgMtx);
-    DebugInfo d;
-    d.gvVersion = g_gvVersion;
-    d.gvKnown = g_verKnown;
-    for (const auto& h : g_hookStats)
-        d.hooks.push_back({ L"ctl", h.name, h.how, h.addr ? (unsigned long long)((uintptr_t)h.addr - g_gvBase) : 0, h.ok });
-    return d;
-}

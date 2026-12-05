@@ -27,8 +27,6 @@ add_library(uu_version SHARED
     src/config.cpp
     src/resolver.cpp
     src/hookset.cpp
-    src/tray.cpp
-    src/update.cpp
     src/app.rc
     # MinHook
     ${MINHOOK_DIR}/src/buffer.c
@@ -47,8 +45,6 @@ set_property(SOURCE
     src/config.cpp
     src/resolver.cpp
     src/hookset.cpp
-    src/tray.cpp
-    src/update.cpp
     APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/app.h")
 set_property(SOURCE src/app.rc PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/app.h")
 
