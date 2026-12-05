@@ -4,6 +4,11 @@
 
 > 个人逆向研究项目，与网易无关，未获官方授权。说明见文末「边界与风险」。
 
+[![Release](https://img.shields.io/github/v/release/MiaM1ku/uu-enhance?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/MiaM1ku/uu-enhance/total?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/MiaM1ku/uu-enhance/release.yml?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/actions/workflows/release.yml)
+[![LINUX DO](https://img.shields.io/badge/LINUX%20DO-%E7%A4%BE%E5%8C%BA-3B434E?style=flat-square&labelColor=24292F)](https://linux.do)
+
 ## 支持版本
 
 | GameViewer | 状态 |
@@ -60,6 +65,12 @@ cmake --build build --config Release
 - 因此：画质 / 帧率 / 码率由本机决定，本地放行即真实生效；中继节点分配若走服务端策略则以服务端为准；**多通道（多个主控端同时远控）由对端判定，本地改不动**。
 - 效果可能随版本更新失效；与服务端行为相关的部分不做保证。
 - 修改客户端可能与用户协议冲突，账号与使用风险自负。
+
+## 反馈与交流
+
+问题、适配新版本请开 [Issue](https://github.com/MiaM1ku/uu-enhance/issues)，附上 GameViewer 版本号（`文件属性 → 详细信息`）和 DebugView 里 `uu-enhance` 前缀的日志，能省一轮往返。
+
+也欢迎在 [LINUX DO](https://linux.do) 社区交流使用心得、反馈问题。
 
 ## License
 
