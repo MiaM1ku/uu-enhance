@@ -84,6 +84,8 @@ installer/     一键安装器
 
 scripts/
   gen_sigs.py  特征码生成/校验（emit 重建 signatures.h，check 验证任意 exe）
+  gv-token-dump.cpp  本地读 GameViewerServer 的 user_info.ini 并 DPAPI 解密（研究用，不联网）
+                     编译：cl /nologo /EHsc /std:c++17 /O2 gv-token-dump.cpp /link crypt32.lib advapi32.lib
 vendor/minhook/ MinHook 源码
 ```
 
@@ -136,6 +138,11 @@ hook 点（全部在 `ver::kEnt` 里，只有 4.49.0.6162 填了值）：
 v1.5.3 把 `tray.cpp` / `update.cpp` / `session.h` 连同 `debug_snapshot` 一并删了，别再找它们）：
 `unlock_member` 控制会员字段伪装（切账号/重登后生效）、`bypass_entitlement` 控制权益判定（下次启动生效）。
 `cfg::load()` 首次运行会写出默认值，并把 ini 路径打进日志，方便用户直接改。
+
+**登录态存哪**：不在 UI 进程。`GameViewerServer.exe` 的 `user_info.ini`（键 `token`/`token_v2`/`userId`/
+`userId_v2`/`deviceId`/`deviceId_v2`，段名多为 `[General]`），路径运行期用 `SHGetKnownFolderPath` 拼，
+不是写死的字符串。UI 侧注册表只存 `HKCU\Software\Netease\GameViewer\login\userPhone`（自动填充用）。
+token 受 DPAPI 保护（`CryptProtectData`），**绑当前用户+当前机器**，拷到别的机器解不开。
 
 ## 适配 GameViewer 新版本
 
