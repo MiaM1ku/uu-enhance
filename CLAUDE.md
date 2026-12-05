@@ -71,6 +71,7 @@ src/           补丁本体
   signatures.h 自动生成的特征码（scripts/gen_sigs.py emit 产出，勿手改）
   resolver.cpp 抗更新定位器（字符串 + .pdata）
   config.cpp   ini 读写（unlock_member / bypass_entitlement，无 UI，首次运行写出默认值）
+  log.h        uu_log：OutputDebugString + %ProgramData%\uu-enhance\uu-enhance.log（4MB 自动清）
   offsets.h    4.50.0 / 4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
                以及 4.50.0 / 4.49.0 的会员字段偏移与权益判定 RVA（ver::kEnt）；只是快路径，
                实际以 signatures.h 校验为准
