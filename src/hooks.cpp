@@ -12,6 +12,8 @@
 #include "hookset.h"
 #include "session.h"
 #include "entitlement.h"
+#include "sig.h"
+#include "signatures.h"
 
 // 4.40：只绕过「本机已被控时禁止再当主控」。
 // isControlled() 本身仍返回真值，被控页收起/展开不受影响。
@@ -129,26 +131,113 @@ struct InProcRecorder : hookset::IRecorder {
     }
 };
 
+// 用特征码给表里的 RVA 上保险：表值能对上就不扫（快路径），对不上说明是新版重链接，
+// 直接在 .text 里把函数入口扫出来，并就地改写这份临时版本表。
+static bool pin_rva(const resolver::ModRange& r, uintptr_t base, const char* name, const char* pat,
+                    uintptr_t preferAbs, uintptr_t* rva) {
+    const uintptr_t tableEa = *rva ? base + *rva : 0;
+    if (tableEa && tableEa >= r.text_beg && tableEa + 64 <= r.text_end && sig::match_at(tableEa, pat))
+        return true;
+    const uintptr_t ea = sig::locate(r, name, pat, preferAbs);
+    if (!ea) {
+        uu_log("%s: signature not found, skip", name);
+        return false;
+    }
+    if (tableEa) uu_log("%s: RVA moved 0x%llX -> 0x%llX", name,
+                       (unsigned long long)*rva, (unsigned long long)(ea - base));
+    else         uu_log("%s: RVA 0x%llX (sig)", name, (unsigned long long)(ea - base));
+    *rva = ea - base;
+    return true;
+}
+
+// 会员/权益组（4.49+ 才有）逐项定位：缺一个只丢对应功能，不整体放弃。
+static void resolve_ent(const resolver::ModRange& r, uintptr_t base, ver::EntSet& E) {
+    if (E.memberTypeGetRva) {
+        if (!pin_rva(r, base, "memberType", ver::sigpat::kMemberType, 0, &E.memberTypeGetRva)) E.memberTypeGetRva = 0;
+    }
+    if (E.memberStatusGetRva) {
+        if (!pin_rva(r, base, "memberStatus", ver::sigpat::kMemberStatus, 0, &E.memberStatusGetRva)) E.memberStatusGetRva = 0;
+    }
+    // memberApply 与另一处 ICF 折叠出来的同码函数字节相同，取离 memberType 最近的那个
+    if (E.memberInfoApplyRva) {
+        const uintptr_t nearAbs = E.memberTypeGetRva ? base + E.memberTypeGetRva : 0;
+        if (!pin_rva(r, base, "memberApply", ver::sigpat::kMemberApply, nearAbs, &E.memberInfoApplyRva)) E.memberInfoApplyRva = 0;
+    }
+    if (E.memberActiveGetRva && !pin_rva(r, base, "memberActive", ver::sigpat::kMemberActive, 0, &E.memberActiveGetRva)) E.memberActiveGetRva = 0;
+    if (E.memberExpiredGetRva && !pin_rva(r, base, "memberExpired", ver::sigpat::kMemberExpired, 0, &E.memberExpiredGetRva)) E.memberExpiredGetRva = 0;
+    if (E.qualityCheckRva && !pin_rva(r, base, "entQualityCheck", ver::sigpat::kQualityCheck, 0, &E.qualityCheckRva)) E.qualityCheckRva = 0;
+    if (E.refreshRateCheckRva && !pin_rva(r, base, "entRefreshRateCheck", ver::sigpat::kFpsCheck, 0, &E.refreshRateCheckRva)) E.refreshRateCheckRva = 0;
+    if (E.bitrateCheckRva && !pin_rva(r, base, "entBitrateCheck", ver::sigpat::kBitrateCheck, 0, &E.bitrateCheckRva)) E.bitrateCheckRva = 0;
+    if (E.featureCheckRva && !pin_rva(r, base, "entFeatureCheck", ver::sigpat::kFeatureCheck, 0, &E.featureCheckRva)) E.featureCheckRva = 0;
+    if (E.refreshRateLimitRva && !pin_rva(r, base, "entRefreshRateLimit", ver::sigpat::kFpsLimit, 0, &E.refreshRateLimitRva)) E.refreshRateLimitRva = 0;
+    if (E.bitrateLimitRva && !pin_rva(r, base, "entBitrateLimit", ver::sigpat::kBitrateLimit, 0, &E.bitrateLimitRva)) E.bitrateLimitRva = 0;
+}
+
 void install_hooks(uintptr_t base) {
     if (MH_Initialize() != MH_OK) { uu_log("MH_Initialize failed"); return; }
     std::wstring vs = cfg::exe_version();
-    const ver::VerSet& V = ver::pick(vs.c_str());
-    g_verKnown = (!vs.empty() && vs == V.version);
+    const ver::VerSet& Vp = ver::pick(vs.c_str());
+    g_verKnown = (!vs.empty() && vs == Vp.version);
     g_gvBase = base;
     g_gvVersion = vs.empty() ? L"?" : vs;
     uu_log("GameViewer version=%ls known=%d", vs.empty() ? L"?" : vs.c_str(), (int)g_verKnown);
-    if (!g_verKnown) {
-        uu_log("GameViewer: unsupported version, skip hooks");
-        return;
-    }
+
+    // 未知版本也继续：下面靠特征码现场定位，定位不全再放弃
+    ver::VerSet V = Vp;
+    const ver::EntSet* Ep = ver::pick_ent(vs.c_str());
+    ver::EntSet E = Ep ? *Ep : ver::kEnt[0];
+    if (!Ep) uu_log("entitlement: version not in table, will resolve by signature");
+
     resolver::ModRange r{};
     resolver::get_ranges((HMODULE)base, r);
-    if (r.img_end - r.img_beg != V.imageSize
-        || !resolver::find_string(r, "startRemoteAssist: device data is not init, return")
+    // 版本无关的布局守卫：这两个字符串是 4.4x~4.5x 一直在的锚点
+    if (!resolver::find_string(r, "startRemoteAssist: device data is not init, return")
         || !resolver::find_string(r, "control_mode_switch")) {
-        uu_log("GameViewer: layout guard mismatch, refusing RVA hooks");
+        uu_log("GameViewer: layout guard mismatch, refusing hooks");
         return;
     }
+    // 4.49+ / 未知版本走「表值校验 + 特征码兜底」；更老的版本（4.40/4.42.1）没有会员权益那套代码，
+    // 继续信版本表（当年逐项手工核对过），但要先过 SizeOfImage 守卫。
+    const bool useSig = (Ep != nullptr) || !g_verKnown;
+    if (!useSig && r.img_end - r.img_beg != V.imageSize) {
+        uu_log("GameViewer: SizeOfImage mismatch (0x%llX != 0x%llX), refusing",
+               (unsigned long long)(r.img_end - r.img_beg), (unsigned long long)V.imageSize);
+        return;
+    }
+    if (useSig && r.img_end - r.img_beg != V.imageSize) {
+        uu_log("GameViewer: SizeOfImage 0x%llX != 0x%llX, resolving by signature",
+               (unsigned long long)(r.img_end - r.img_beg), (unsigned long long)V.imageSize);
+    }
+
+    bool ok = true;
+    // 特征码模式：表值对不上就在 .text 里重新定位；旧版本模式：表值即真，缺了就算失败。
+    auto need = [&](const char* name, const char* pat, uintptr_t* rva) -> bool {
+        if (useSig) return pin_rva(r, base, name, pat, 0, rva);
+        if (!*rva) { uu_log("%s: missing for this build, skip", name); return false; }
+        return true;
+    };
+    // 命令分发器：表里存的是 call [rax+0F0h] 之后的返回地址，等于函数入口 + 0x4D
+    {
+        uintptr_t dispRva = V.isCtrlConnectRetRva > 0x4D ? V.isCtrlConnectRetRva - 0x4D : 0;
+        if (need("dispatcher", ver::sigpat::kDispatcher, &dispRva)) {
+            V.isCtrlConnectRetRva = dispRva + 0x4D;
+            V.isCtrlGuardRetRva = dispRva + 0x4D;
+        } else ok = false;
+    }
+    ok &= need("isCtrlNarrow", ver::sigpat::kIsCtrlNarrow, &V.isCtrlNarrowRva);
+    ok &= need("deviceSceneRender", ver::sigpat::kDeviceSceneRender, &V.deviceSceneRenderRva);
+    if (V.deviceBottomButtonStateRva)
+        ok &= need("deviceButtonState", ver::sigpat::kDeviceButtonState, &V.deviceBottomButtonStateRva);
+    if (V.deviceToolEnabledCheckRva)
+        ok &= need("deviceToolEnabled", ver::sigpat::kDeviceToolEnabled, &V.deviceToolEnabledCheckRva);
+    if (!ok) {
+        uu_log("GameViewer: core hooks unresolved, refusing to patch");
+        return;
+    }
+
+    // 会员/权益组（4.49+ 才有）
+    if (useSig) resolve_ent(r, base, E);
+
     InProcRecorder rec;
     g_isCtrlConnectRet436 = base + V.isCtrlConnectRetRva;
     g_isCtrlGuardRet436 = base + V.isCtrlGuardRetRva;
@@ -169,9 +258,8 @@ void install_hooks(uintptr_t base) {
                             (void*)h_toolEnabled436, (void**)&o_toolEnabled436, rec);
     hookset::install_at((void*)(base + V.deviceSceneRenderRva), "deviceDesktopControlAllowed", "rva",
                         (void*)h_deviceSceneRender436, (void**)&o_deviceSceneRender436, rec);
-    // 会员状态伪装 + 权益判定放行（4.49.0 起；旧版本表里没有对应 RVA 就跳过）
-    if (const ver::EntSet* E = ver::pick_ent(vs.c_str()))
-        entitlement::install(base, *E, rec);
+    // 会员状态伪装 + 权益判定放行
+    entitlement::install(base, E, rec);
     uu_log("install_hooks done");
 }
 

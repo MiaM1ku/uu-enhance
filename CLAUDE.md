@@ -67,11 +67,14 @@ src/           补丁本体
   proxy.cpp    version.dll 17 个导出转发
   hooks.cpp    被控期间仍可远控：isControlled 窄绕过 + 设备卡片渲染
   entitlement.cpp 会员状态伪装 + 权益判定放行（画质/帧率/码率/中继/多通道）
+  sig.cpp      特征码扫描（.text 里定位函数入口，小版本更新靠它，不用改版本表）
+  signatures.h 自动生成的特征码（scripts/gen_sigs.py emit 产出，勿手改）
   resolver.cpp 抗更新定位器（字符串 + .pdata）
   tray.cpp     系统托盘菜单（默认不启动）
   config.cpp   ini 读写
-  offsets.h    4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
-               以及 4.49.0 的会员字段偏移与权益判定 RVA（ver::kEnt）
+  offsets.h    4.50.0 / 4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
+               以及 4.50.0 / 4.49.0 的会员字段偏移与权益判定 RVA（ver::kEnt）；只是快路径，
+               实际以 signatures.h 校验为准
 
 installer/     一键安装器
   installer.cpp  GUI + 自动查找 + 释放/卸载 + 更新检查
@@ -79,6 +82,8 @@ installer/     一键安装器
   resource.h     资源和控件 ID
   installer.manifest  管理员权限 + 现代控件 + 高 DPI
 
+scripts/
+  gen_sigs.py  特征码生成/校验（emit 重建 signatures.h，check 验证任意 exe）
 vendor/minhook/ MinHook 源码
 ```
 
@@ -132,7 +137,30 @@ hook 点（全部在 `ver::kEnt` 里，只有 4.49.0.6162 填了值）：
 
 ## 适配 GameViewer 新版本
 
-4.40 起只保留「被控期间仍可远控其他主机」。版本表在 `src/offsets.h`（当前支持 4.49.0.6162 / 4.42.1.2835 / 4.40.1.2090 / 4.40.0.1780）。未知版本或 SizeOfImage 对不上会拒绝安装 RVA hook。
+4.40 起只保留「被控期间仍可远控其他主机」。版本表在 `src/offsets.h`（当前支持 4.50.0.6652 / 4.49.0.6162 / 4.42.1.2835 / 4.40.1.2090 / 4.40.0.1780）。
+
+### 小版本更新：先跑特征码，别急着改表
+
+从 4.50.0 起，安装流程是「**版本表当快路径 + 特征码兜底**」：
+`ver::kVer` / `ver::kEnt` 里的 RVA 只是省时间用的，装载时每个都先用 `signatures.h` 的模式校验一遍
+（`hooks.cpp::pin_rva`），对不上就在 `.text` 里扫出函数入口并就地改写这份临时表。
+所以「只重链接、代码没变」的更新（4.49.0 → 4.50.0 就是这种：16 个钩子函数的**全函数掩码比对差异 0 字节**）
+根本不用动 `offsets.h`，装上去就能用。日志里会看到 `xxx: RVA moved 0x… -> 0x…`。
+
+```powershell
+# 1) 拿新 exe 校验现有特征码还能不能唯一命中
+python scripts/gen_sigs.py check --exe GameViewer.exe
+# 2) 有 MISS/MULTI（说明代码真改了）再重新生成；需要两个版本交叉验证
+python scripts/gen_sigs.py emit --a old.exe --b new.exe -o src/signatures.h
+```
+
+`emit` 的规则：保留全部定值字节；`call/jmp` 的相对位移、绝对地址 `[140xxxxx]`、RIP 相对 `[rip+x]`
+通配成 `??`（这些字节每次重链接都变，数据段一挪全废）。每个模式要求「定值 >= 32 字节 + 唯一命中」。
+`kMemberApply` 会命中两处（MSVC 的 ICF 把两个同码函数折叠了），运行时按「离 `kMemberType` 最近」取，
+这个距离在 4.49.0 和 4.50.0 都是 `0xC90`，跟着走就对了。
+
+真改了代码的情况（`check` 报 MISS）：仍按下面第 1~4 步用 IDA 重新定位，然后 `emit` 重新生成，
+把新版本追加进 `kVer` / `kEnt`（可选，纯为省扫描时间），最后重新构建发版。
 
 1. 拿到新版 GameViewer.exe（注意是 `bin\GameViewer.exe`，不是根目录的启动器），用 IDA 打开
 2. HomePageContent 构造里 `this+0x30` 是次虚表（`??_7HomePageContent@home@client_ui@@6B@_1`）。4.40/4.42.1 槽 `+0xE0` 是 `isControlled()`（`movzx eax, [rcx+0FAh]; ret`），4.49.0 移到槽 `+0xF0`（`movzx eax, byte ptr [rcx+10Ah]; ret`，RVA `0x2EED40`）

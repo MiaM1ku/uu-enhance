@@ -6,6 +6,21 @@ namespace ver {
 
 // 4.40 只保留「被控期间仍可远控其他主机」。观看/仅浏览走官方能力。
 
+// 4.50.0.6652 定位（SizeOfImage=0x4C1C000）：代码与 4.49.0 **逐字节等价**（只变了 call/jmp 相对位移、
+//   绝对地址与数据段位置），RVA 整体漂移。逐项验证结果（scripts/gen_sigs.py 全函数掩码比对，差异 0 字节）：
+//   isControlled      0x2EED40 -> 0x2EEF40      dispatcher 0x2F8240 -> 0x2F8440（call [rax+0F0h] 仍在 +0x47，
+//                                              返回地址 = 函数 +0x4D）
+//   render            0x432660 -> 0x42F240      DesktopButton setEnabled 0x7203B0 -> 0x723FC0
+//   isToolEnabled     0xB4D400 -> 0xB52AE0
+//   memberApply       0x9332A0 -> 0x938790      memberType 0x932610 -> 0x937B00
+//   memberStatus      0x9325F0 -> 0x937AE0      is_member 0x933CD0 -> 0x9391C0
+//   is_expired        0x933CF0 -> 0x9391E0
+//   qualityCheck      0x110CB90-> 0x11137A0     fpsCheck 0x110CE90 -> 0x1113AA0
+//   bitrateCheck      0x110BC50-> 0x1112860     featureCheck 0xD189D0 -> 0xD1ED80
+//   fpsLimit          0x110DE70-> 0x1114A80     bitrateLimit 0x110C390 -> 0x1112FA0
+//   会员字段偏移（+0x868/+0x870/+0x874/+0x8B4）在 4.50.0 同样没变（memberType 里 `mov eax,[rcx+870h]` 原样）。
+//   下面的 RVA 只是**快路径**：装载时先用 signatures.h 校验，对不上就按特征码重新定位，
+//   所以小版本更新一般不用改这张表（表的作用是省掉 35MB .text 的扫描时间并留档）。
 // 4.49.0.6162 定位（IDA，SizeOfImage=0x4C12000）：
 //   HomePageContent 次虚表 0x144071750，槽 +0xF0（4.42.1 为 +0xE0）是 thunk 0x1400C60EE -> sub_1402EED40
 //   （movzx eax, byte ptr [rcx+10Ah]; ret，8 字节，可安全挂钩）
@@ -61,6 +76,8 @@ struct VerSet {
 };
 
 inline const VerSet kVer[] = {
+    // GameViewer 4.50.0.6652  SizeOfImage=0x4C1C000
+    { L"4.50.0.6652", 0x2EEF40, 0x2F848D, 0x2F848D, 0x42F240, 0x69, 0x6a, 0x8c, 0, 0x8d, 0xd8, 12, 0x723FC0, 0xB52AE0, 0x4C1C000 },
     // GameViewer 4.49.0.6162  SizeOfImage=0x4C12000
     { L"4.49.0.6162", 0x2EED40, 0x2F828D, 0x2F828D, 0x432660, 0x69, 0x6a, 0x8c, 0, 0x8d, 0xd8, 12, 0x7203B0, 0xB4D400, 0x4C12000 },
     // GameViewer 4.42.1.2835  SizeOfImage=0x4636000
@@ -114,6 +131,11 @@ struct EntSet {
 };
 
 inline const EntSet kEnt[] = {
+    // GameViewer 4.50.0.6652  SizeOfImage=0x4C1C000
+    { L"4.50.0.6652",
+      0x938790, 0x937B00, 0x937AE0, 0x9391C0, 0x9391E0,
+      0x11137A0, 0x1113AA0, 0x1112860, 0xD1ED80, 0x1114A80, 0x1112FA0,
+      0x4C1C000 },
     // GameViewer 4.49.0.6162  SizeOfImage=0x4C12000
     { L"4.49.0.6162",
       0x9332A0,   // user_info_query apply（写 +0x868/+0x870/+0x874/+0x8B4）
