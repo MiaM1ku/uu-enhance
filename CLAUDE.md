@@ -118,6 +118,7 @@ hook 点（全部在 `ver::kEnt` 里，只有 4.49.0.6162 填了值）：
 | `0x0D189D0` | `feature_enabled_entitlement(out,rule,feature,ctx)` | 判定改 allowed（覆盖 23 项：中继、多通道、观看模式…） |
 | `0x110DE70` | `screen_refresh_rate_limit(rule,fps,ctx)` | 返回请求帧率（不降级） |
 | `0x110C390` | `screen_custom_bitrate_limit(rule,service_mbps,ctx)` | 返回服务端上限（不吃会员上限） |
+| `0x1087550` | `connection_membership_prompt_rule(out,reason,type,status,trial,ctx)` | **只观测**：把远端拒绝原因 → feature/prompt_type 打进日志 |
 
 判定结构固定 16 字节：`+0 allowed(u8) +4 code(u32) +8 has_value(u8) +12 block_reason(u32)`；
 允许分支由 `0x140D186D0` 写、拒绝分支由 `0x140D18D50` 写，两边同布局，所以直接改 `+0/+8/+12` 就行。

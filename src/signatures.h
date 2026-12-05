@@ -68,4 +68,8 @@ inline constexpr const char* kFpsLimit =
 inline constexpr const char* kBitrateLimit =
     "48 89 5C 24 08 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 81 EC 50 01 00 00 45 8B F8 4C 63 F2 48 8B E9";
 
+// connection_membership_prompt_rule（reason -> feature/prompt_type）（4.49.0 RVA 0x1087550 / 4.50.0 RVA 0x108E160，定值 36 字节）
+inline constexpr const char* kPromptRule =
+    "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 E8 FE FF FF 48 81 EC 18 02 00 00 0F 29 B4 24 00 02 00 00";
+
 }}  // namespace ver::sigpat

@@ -163,6 +163,7 @@ static void resolve_ent(const resolver::ModRange& r, uintptr_t base, ver::EntSet
     if (E.featureCheckRva && !pin_rva(r, base, "entFeatureCheck", ver::sigpat::kFeatureCheck, 0, &E.featureCheckRva)) E.featureCheckRva = 0;
     if (E.refreshRateLimitRva && !pin_rva(r, base, "entRefreshRateLimit", ver::sigpat::kFpsLimit, 0, &E.refreshRateLimitRva)) E.refreshRateLimitRva = 0;
     if (E.bitrateLimitRva && !pin_rva(r, base, "entBitrateLimit", ver::sigpat::kBitrateLimit, 0, &E.bitrateLimitRva)) E.bitrateLimitRva = 0;
+    if (E.promptRuleRva && !pin_rva(r, base, "membershipPromptRule", ver::sigpat::kPromptRule, 0, &E.promptRuleRva)) E.promptRuleRva = 0;
 }
 
 void install_hooks(uintptr_t base) {

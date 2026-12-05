@@ -41,6 +41,7 @@ TARGETS = {
     'featureCheck':      (0x0D189D0, 0xD1ED80, 'kFeatureCheck',   'feature_enabled_entitlement'),
     'fpsLimit':          (0x110DE70, 0x1114A80, 'kFpsLimit',      'screen_refresh_rate_limit'),
     'bitrateLimit':      (0x110C390, 0x1112FA0, 'kBitrateLimit',  'screen_custom_bitrate_limit'),
+    'promptRule':        (0x1087550, 0x108E160, 'kPromptRule',    'connection_membership_prompt_rule（reason -> feature/prompt_type）'),
 }
 
 

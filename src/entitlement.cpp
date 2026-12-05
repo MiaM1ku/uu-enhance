@@ -155,7 +155,29 @@ using fn_feature_check_t = void*(__fastcall*)(void*, void*, unsigned int, unsign
 fn_feature_check_t o_featureCheck = nullptr;
 void* __fastcall h_featureCheck(void* out, void* rule, unsigned int feature, unsigned int ctx) {
     void* r = o_featureCheck ? o_featureCheck(out, rule, feature, ctx) : out;
+    const unsigned char was = out ? static_cast<Decision*>(out)->allowed : 255;
     if (ent_on()) force_allowed(out);
+    const unsigned char now = out ? static_cast<Decision*>(out)->allowed : 255;
+    // 多通道(14)/跨境(13) 与被改写的判定都留痕：出问题时能看出本地到底问没问过这个 feature
+    if (was != now || feature == 13 || feature == 14)
+        uu_log("entFeatureCheck feature=%u was_allowed=%u now_allowed=%u ctx=%u", feature, was, now, ctx);
+    return r;
+}
+
+// connection_membership_prompt_rule(out, reason, member_type, member_status, can_use_trial, ctx)
+// 只观测：把「远端给的拒绝原因」和「它映射到的 feature / 弹窗变体」写进日志。
+// out: +0 feature, +4 prompt_type(0=开通,1/2=试用变体)
+using fn_prompt_rule_t = void*(__fastcall*)(void*, unsigned int, int, unsigned int, unsigned char, void*);
+fn_prompt_rule_t o_promptRule = nullptr;
+void* __fastcall h_promptRule(void* out, unsigned int reason, int memberType,
+                              unsigned int memberStatus, unsigned char canUseTrial, void* ctx) {
+    void* r = o_promptRule ? o_promptRule(out, reason, memberType, memberStatus, canUseTrial, ctx)
+                           : out;
+    const int feature = out ? *static_cast<int*>(out) : -1;
+    const int promptType = out ? *reinterpret_cast<int*>(static_cast<char*>(out) + 4) : -1;
+    uu_log("membership_prompt reason=%u member_type=%d member_status=%u can_use_trial=%u "
+           "-> feature=%d prompt_type=%d (0=开通 2=试用)",
+           reason, memberType, memberStatus, canUseTrial, feature, promptType);
     return r;
 }
 
@@ -201,6 +223,9 @@ void install(uintptr_t base, const ver::EntSet& E, hookset::IRecorder& rec) {
     if (E.bitrateLimitRva)
         hookset::install_at(at(E.bitrateLimitRva), "entBitrateLimit", "rva",
                             (void*)h_bitrateLimit, (void**)&o_bitrateLimit, rec);
+    if (E.promptRuleRva)
+        hookset::install_at(at(E.promptRuleRva), "membershipPromptRule", "rva",
+                            (void*)h_promptRule, (void**)&o_promptRule, rec);
     uu_log("entitlement: hooks installed (member=%d entitlements=%d)",
            (int)cfg::g_unlockMember.load(), (int)cfg::g_bypassEntitlement.load());
 }
