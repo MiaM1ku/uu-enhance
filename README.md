@@ -2,7 +2,7 @@
 
 给 [UU远程](https://uuyc.163.com/)（GameViewer）加官方没有的功能。DLL 代理（伪装 `version.dll`，和 ReShade 一个套路）：丢进安装目录生效，删掉恢复。
 
-> 个人逆向研究项目，与网易无关，未获官方授权。说明见文末「边界与风险」。
+> **本项目仅供学习与研究用途。** 个人逆向研究项目，与网易无关，未获官方授权。说明见文末「边界与风险」。
 
 [![Release](https://img.shields.io/github/v/release/MiaM1ku/uu-enhance?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/MiaM1ku/uu-enhance/total?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/releases)
@@ -61,6 +61,7 @@ cmake --build build --config Release
 
 ## 边界与风险
 
+- **仅供学习与研究用途**：请勿用于商业用途、二次分发牟利，或任何违反服务条款的场景。
 - 本补丁只改**本机内存里的模型与本地判定结果**，不发伪造请求。服务端下发的权益快照、对端返回的拒绝（例如多主控端 `reject_reason=2` → `multi_channel`、`3` → `international_connect`）仍按原样生效。
 - 因此：画质 / 帧率 / 码率由本机决定，本地放行即真实生效；中继节点分配若走服务端策略则以服务端为准；**多通道（多个主控端同时远控）由对端判定，本地改不动**。
 - 效果可能随版本更新失效；与服务端行为相关的部分不做保证。
