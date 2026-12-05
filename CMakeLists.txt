@@ -19,14 +19,14 @@ set(UURE_VER "${CMAKE_MATCH_1}")
 set(MINHOOK_DIR ${CMAKE_SOURCE_DIR}/vendor/minhook)
 
 add_library(uu_version SHARED
-    src/dllmain.cpp
-    src/proxy.cpp
-    src/hooks.cpp
-    src/entitlement.cpp
-    src/sig.cpp
-    src/config.cpp
-    src/resolver.cpp
-    src/hookset.cpp
+    src/core/dllmain.cpp
+    src/core/proxy.cpp
+    src/core/config.cpp
+    src/hook/hookset.cpp
+    src/hook/resolver.cpp
+    src/hook/sig.cpp
+    src/features/hooks.cpp
+    src/features/entitlement.cpp
     src/app.rc
     # MinHook
     ${MINHOOK_DIR}/src/buffer.c
@@ -37,14 +37,14 @@ add_library(uu_version SHARED
 # app.h also supplies strings compiled into C++ objects. Make version/name changes
 # rebuild those objects even when the generator's header dependency cache is stale.
 set_property(SOURCE
-    src/dllmain.cpp
-    src/proxy.cpp
-    src/hooks.cpp
-    src/entitlement.cpp
-    src/sig.cpp
-    src/config.cpp
-    src/resolver.cpp
-    src/hookset.cpp
+    src/core/dllmain.cpp
+    src/core/proxy.cpp
+    src/core/config.cpp
+    src/hook/hookset.cpp
+    src/hook/resolver.cpp
+    src/hook/sig.cpp
+    src/features/hooks.cpp
+    src/features/entitlement.cpp
     APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/app.h")
 set_property(SOURCE src/app.rc PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/app.h")
 

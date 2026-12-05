@@ -1,7 +1,7 @@
-#include "hookset.h"
+#include "hook/hookset.h"
 #include <windows.h>
 #include "MinHook.h"
-#include "log.h"
+#include "core/log.h"
 
 namespace hookset {
 

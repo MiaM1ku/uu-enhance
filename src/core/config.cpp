@@ -1,8 +1,8 @@
-#include "config.h"
+#include "core/config.h"
 #include <windows.h>
 #include <shlobj.h>
 #include <string>
-#include "log.h"
+#include "core/log.h"
 
 namespace cfg {
     std::atomic<bool> g_unlockMember{true};

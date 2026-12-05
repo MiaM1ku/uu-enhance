@@ -60,36 +60,39 @@ GitHub 仓库地址也在这里（`UURE_GITHUB` / `UURE_GITHUB_W`），安装器
 ## 项目结构
 
 ```
-src/           补丁本体
-  app.h        版本号、GitHub URL（唯一定义处，ASCII only）
-  app.rc       DLL 的 VERSIONINFO 资源
-  dllmain.cpp  入口：代理转发 + 后台线程
-  proxy.cpp    version.dll 17 个导出转发
-  hooks.cpp    被控期间仍可远控：isControlled 窄绕过 + 设备卡片渲染
-  entitlement.cpp 会员状态伪装 + 权益判定放行（画质/帧率/码率/中继/多通道）
-  sig.cpp      特征码扫描（.text 里定位函数入口，小版本更新靠它，不用改版本表）
-  signatures.h 自动生成的特征码（scripts/gen_sigs.py emit 产出，勿手改）
-  resolver.cpp 抗更新定位器（字符串 + .pdata）
-  config.cpp   ini 读写（unlock_member / bypass_entitlement，无 UI，首次运行写出默认值）
-  log.h        uu_log：OutputDebugString + %ProgramData%\uu-enhance\uu-enhance.log（4MB 自动清）
-  offsets.h    4.50.0 / 4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
-               以及 4.50.0 / 4.49.0 的会员字段偏移与权益判定 RVA（ver::kEnt）；只是快路径，
-               实际以 signatures.h 校验为准
+src/                       补丁本体
+  app.h                    版本号、GitHub URL（唯一定义处，ASCII only）
+  app.rc                   DLL 的 VERSIONINFO 资源
+  core/                    入口、代理、配置与日志
+    dllmain.cpp            入口：代理转发 + 后台线程
+    proxy.cpp              version.dll 17 个导出转发
+    config.cpp / .h        ini 读写（unlock_member / bypass_entitlement，无 UI，首次运行写出默认值）
+    log.h                  uu_log：OutputDebugString + %ProgramData%\uu-enhance\uu-enhance.log（4MB 自动清）
+  hook/                    钩子框架、PE 解析与特征码扫描
+    hookset.cpp / .h       MinHook 封装与批量安装
+    resolver.cpp / .h      抗更新定位器（字符串 + .pdata）
+    sig.cpp / .h           特征码扫描（.text 里定位函数入口，小版本更新靠它，不用改版本表）
+  features/                功能补丁与版本特征数据
+    hooks.cpp              被控期间仍可远控：isControlled 窄绕过 + 设备卡片渲染 + 总装入口
+    entitlement.cpp / .h   会员状态伪装 + 权益判定放行（画质/帧率/码率/中继/多通道）
+    offsets.h              4.50.0 / 4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 的 RVA 与偏移表（只是快路径，
+                           实际以 signatures.h 校验为准）
+    signatures.h           自动生成的特征码（scripts/gen_sigs.py emit 产出，勿手改）
 
-installer/     一键安装器
-  installer.cpp  GUI + 自动查找 + 释放/卸载 + 更新检查
-  installer.rc   内嵌 version.dll + manifest + VERSIONINFO
-  resource.h     资源和控件 ID
-  installer.manifest  管理员权限 + 现代控件 + 高 DPI
+installer/                 一键安装器
+  installer.cpp            GUI + 自动查找 + 释放/卸载 + 更新检查
+  installer.rc             内嵌 version.dll + manifest + VERSIONINFO
+  resource.h               资源和控件 ID
+  installer.manifest       管理员权限 + 现代控件 + 高 DPI
 
 scripts/
-  gen_sigs.py  特征码生成/校验（emit 重建 signatures.h，check 验证任意 exe）
-  gv-token-dump.cpp  本地读 GameViewerServer 的 user_info.ini 并 DPAPI 解密（研究用，不联网）
-                     编译：cl /nologo /EHsc /std:c++17 /O2 gv-token-dump.cpp /link crypt32.lib advapi32.lib
-vendor/minhook/ MinHook 源码
+  gen_sigs.py              特征码生成/校验（emit 重建 src/features/signatures.h，check 验证任意 exe）
+  gv-token-dump.cpp        本地读 GameViewerServer 的 user_info.ini 并 DPAPI 解密（研究用，不联网）
+                           编译：cl /nologo /EHsc /std:c++17 /O2 gv-token-dump.cpp /link crypt32.lib advapi32.lib
+vendor/minhook/            MinHook 源码
 ```
 
-## 会员 / 权益解锁（entitlement.cpp）
+## 会员 / 权益解锁（src/features/entitlement.cpp）
 
 4.49.0 起客户端有两套权益体系：`login_model`（会员档位）和 `user_entitlement_model`
 （23 项 feature 快照，RVA `0x4198EF0` 起的 24 字节表：`{u32 feature, char* key, u64 max}`）。
@@ -146,7 +149,7 @@ token 受 DPAPI 保护（`CryptProtectData`），**绑当前用户+当前机器*
 
 ## 适配 GameViewer 新版本
 
-4.40 起只保留「被控期间仍可远控其他主机」。版本表在 `src/offsets.h`（当前支持 4.50.0.6652 / 4.49.0.6162 / 4.42.1.2835 / 4.40.1.2090 / 4.40.0.1780）。
+4.40 起只保留「被控期间仍可远控其他主机」。版本表在 `src/features/offsets.h`（当前支持 4.50.0.6652 / 4.49.0.6162 / 4.42.1.2835 / 4.40.1.2090 / 4.40.0.1780）。
 
 ### 小版本更新：先跑特征码，别急着改表
 
@@ -160,7 +163,7 @@ token 受 DPAPI 保护（`CryptProtectData`），**绑当前用户+当前机器*
 # 1) 拿新 exe 校验现有特征码还能不能唯一命中
 python scripts/gen_sigs.py check --exe GameViewer.exe
 # 2) 有 MISS/MULTI（说明代码真改了）再重新生成；需要两个版本交叉验证
-python scripts/gen_sigs.py emit --a old.exe --b new.exe -o src/signatures.h
+python scripts/gen_sigs.py emit --a old.exe --b new.exe -o src/features/signatures.h
 ```
 
 `emit` 的规则：保留全部定值字节；`call/jmp` 的相对位移、绝对地址 `[140xxxxx]`、RIP 相对 `[rip+x]`

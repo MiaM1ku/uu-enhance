@@ -14,11 +14,11 @@
 #include <cstdint>
 #include <atomic>
 #include "MinHook.h"
-#include "offsets.h"
-#include "hookset.h"
-#include "config.h"
-#include "log.h"
-#include "entitlement.h"
+#include "features/offsets.h"
+#include "hook/hookset.h"
+#include "core/config.h"
+#include "core/log.h"
+#include "features/entitlement.h"
 
 namespace entitlement {
 namespace {

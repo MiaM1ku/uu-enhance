@@ -3,14 +3,14 @@
 #include <cstdint>
 #include <intrin.h>
 #include "MinHook.h"
-#include "offsets.h"
-#include "config.h"
-#include "log.h"
-#include "resolver.h"
-#include "hookset.h"
-#include "entitlement.h"
-#include "sig.h"
-#include "signatures.h"
+#include "features/offsets.h"
+#include "core/config.h"
+#include "core/log.h"
+#include "hook/resolver.h"
+#include "hook/hookset.h"
+#include "features/entitlement.h"
+#include "hook/sig.h"
+#include "features/signatures.h"
 
 // 4.40：只绕过「本机已被控时禁止再当主控」。
 // isControlled() 本身仍返回真值，被控页收起/展开不受影响。

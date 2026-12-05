@@ -1,7 +1,7 @@
 #include <windows.h>
 #include "app.h"
-#include "config.h"
-#include "log.h"
+#include "core/config.h"
+#include "core/log.h"
 
 void proxy_init();
 void install_hooks(uintptr_t base);

@@ -1,96 +1,133 @@
 # UU远程增强
 
-给 [UU远程](https://uuyc.163.com/)（GameViewer）加官方没有的功能。DLL 代理（伪装 `version.dll`，和 ReShade 一个套路）：丢进安装目录生效，删掉恢复。
+用于为 [UU远程](https://uuyc.163.com/)（GameViewer）Windows 客户端添加本地增强功能的 `version.dll` 代理补丁。将补丁放入安装目录即可生效，删除即可恢复。
 
-> **本项目仅供学习与研究用途。** 个人逆向研究项目，与网易无关，未获官方授权。说明见文末「边界与风险」。
+> **仅供学习与研究用途**：本项目为个人逆向研究项目，与网易无任何关联，未获官方授权。请勿用于商业用途、二次分发牟利或违反服务条款的场景。
 
 [![Release](https://img.shields.io/github/v/release/MiaM1ku/uu-enhance?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/MiaM1ku/uu-enhance/total?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/MiaM1ku/uu-enhance/release.yml?style=flat-square&labelColor=24292F&color=3B434E)](https://github.com/MiaM1ku/uu-enhance/actions/workflows/release.yml)
 [![LINUX DO](https://img.shields.io/badge/LINUX%20DO-%E7%A4%BE%E5%8C%BA-3B434E?style=flat-square&labelColor=24292F)](https://linux.do)
 
-## 支持版本
-
-| GameViewer | 状态 |
-| --- | --- |
-| **4.50.0.6652** | 当前适配 |
-| 4.49.0.6162 | 适配（会员/权益解锁从这版开始） |
-| 4.42.1.2835 | 兼容（仅「被控期间仍可远控」） |
-| 4.40.1.2090 / 4.40.0.1780 | 兼容（仅「被控期间仍可远控」） |
-
-**小版本更新通常直接可用**：装载时每个钩子都先用特征码校验一遍（函数入口 + 定值 32 字节，`call/jmp` 相对位移与绝对地址已通配），RVA 漂移就在 `.text` 里现场重新定位，所以「只重链接、代码没变」的更新不用等新版补丁（4.49.0 → 4.50.0 就是这种，16 个钩子函数全函数掩码比对差异 0 字节）。定位不全或布局守卫（两个锚点字符串）不过时不会安装任何 hook，直接放弃，不会把进程改坏。
-
-## 功能
+## 功能说明
 
 ### 1. 被控期间仍可远控其他主机
 
-本机正在被别人控制时，设备列表仍可点「进入桌面」，并继续发起对其它主机的远控。被控页的收起/展开不受影响。4.42.1 起，底栏的观看模式 / 文件传输 / 端口映射 / 终端也不再置灰（按钮仍在原位置，出栏集合与官方一致）。
+当本机正在被其他设备控制时，设备列表仍可点击「进入桌面」并发起对其他主机的远控，被控页面的收起与展开保持正常。
 
-只对「提交连接 / 发起远控保护」两处判定撒谎，其余调用点仍拿真值；渲染钩子只在 `render` 期间临时改标志，返回后恢复。
+从 `4.42.1` 起，底部工具栏中的观看模式、文件传输、端口映射与终端按钮不再置灰，按钮位置与出栏集合与官方一致。
 
-### 2. 会员状态伪装 + 权益判定放行（4.49.0.6162）
+实现约束：仅对「提交连接 / 发起远控保护」两处判定返回未受控状态，其余调用点保持真实状态；界面渲染钩子仅在 `render` 执行期间临时修改标志，返回后立即恢复。
 
-在**本地**把未开通的账号当成「全球会员，有效期 2099-12-31」，并放行受控权益的本地判定：
+### 2. 本地会员状态伪装与权益判定放行（4.49.0.6162 起）
 
-| 权益 | 效果 |
+在本地内存中将当前账号视为全球会员（有效期至 `2099-12-31`），并将客户端本地权益判定统一放行：
+
+| 权益标识 | 本地效果 |
 | --- | --- |
-| `screen_quality` | 1080p / 2K / 蓝光不再被降级 |
-| `screen_refresh_rate` | 帧率上限（30fps）解除 |
-| `screen_custom_bitrate` | 自定义码率可用，只受服务端上限约束 |
-| `relay_connection` | 中继服务器选项放行 |
-| `multi_window` / `viewing_mode` / `port_mapping` / `keymapping` / `screen_wall` / `screensaver` … | 一并通过（共 23 项） |
+| `screen_quality` | 解锁 1080p / 2K / 蓝光画质选项 |
+| `screen_refresh_rate` | 解除 30fps 帧率上限 |
+| `screen_custom_bitrate` | 开放自定义码率（受服务端上限约束） |
+| `relay_connection` | 放行中继服务器选项 |
+| `multi_window` / `viewing_mode` / `port_mapping` / `keymapping` / `screen_wall` / `screensaver` 等 | 放行其余共 23 项本地 feature 判定 |
 
-实现方式：会员字段（`member_type` / `member_status` / `member_expired_at`）在 `user_info_query` 落地后原地覆写；画质、帧率、码率、通用 feature 四类权益判定统一改成 `allowed`。不改网络请求，不伪造登录态。
+实现方式：在 `user_info_query` 回调落地后原地覆写会员字段（`member_type`、`member_status`、`member_expired_at` 等），并将画质、帧率、码率及通用 feature 四类本地判定结果改写为 `allowed`。补丁不修改网络请求，也不伪造登录态。
 
-**开关**：没有界面（v1.3.2 起不再启动托盘图标）。首次运行会在 `%ProgramData%\uu-enhance\uu-enhance.ini` 写出默认值，改完重启 GameViewer 生效：
+## 作用边界与已知限制
+
+- **仅修改本机内存与本地判定**：补丁不拦截或伪造服务端协议。服务端下发的权益快照或对端返回的拒绝结果仍按原样生效。
+- **局部受服务端约束的功能**：画质、帧率与码率由本机客户端决策，本地放行后可直接生效；中继节点分配若由服务端策略控制，则以服务端为准。
+- **暂不可用的功能**：多主控（`multi_channel`）与跨境 / 全球远控（`international_connect`）暂不可用。这两项的校验发生在创建房间阶段，服务端在分配对端或中继地址前直接返回拒绝（`peer_state unavailable`，`reject_reason=2/3`），客户端本地无可用判定点。如需使用这两项功能，请通过官方渠道开通。
+
+## 支持版本
+
+| GameViewer 版本 | 支持状态 |
+| --- | --- |
+| **4.50.0.6652** | 当前适配 |
+| 4.49.0.6162 | 适配（会员与权益解锁从此版本起支持） |
+| 4.42.1.2835 | 兼容（仅支持「被控期间仍可远控」） |
+| 4.40.1.2090 / 4.40.0.1780 | 兼容（仅支持「被控期间仍可远控」） |
+
+**小版本更新兼容机制**：装载时，程序先使用 `signatures.h` 中的特征码校验预设 RVA（包含函数入口与至少 32 字节定值指令，相对跳转与绝对地址已通配）。若仅发生重链接而函数体未变，程序会在 `.text` 段现场重新定位 RVA（例如 `4.49.0` 到 `4.50.0` 的 16 个钩子函数代码完全一致，无需更新补丁）。若定位失败或布局守卫校验未通过，程序会中止安装所有钩子，避免破坏目标进程。
+
+## 安装与卸载
+
+### 方式一：一键安装器（推荐）
+
+1. 前往 [Releases](https://github.com/MiaM1ku/uu-enhance/releases) 下载最新版本的 `uu-enhance-installer-<版本>.exe`。
+2. 双击运行安装器，程序会自动定位 GameViewer 安装目录并执行安装或卸载。
+3. 若 `version.dll` 正在被进程占用，安装器会列出占用进程并提供一键关闭与重启选项。
+
+### 方式二：手动安装
+
+1. 从 [Releases](https://github.com/MiaM1ku/uu-enhance/releases) 下载 `version.dll`。
+2. 将 `version.dll` 放入 GameViewer 安装目录下的 `bin\` 文件夹（与 `GameViewer.exe` 同级）。
+3. 卸载时退出 GameViewer 并删除该 `version.dll` 即可。
+
+## 配置说明
+
+补丁无图形设置界面。首次运行 GameViewer 时，程序会在 `%ProgramData%\uu-enhance\uu-enhance.ini` 生成默认配置文件：
 
 ```ini
 [general]
-unlock_member=1        ; 会员状态伪装（全球会员 / 2099-12-31）
-bypass_entitlement=1   ; 放行画质·帧率·码率·中继权益
+unlock_member=1        ; 会员状态伪装（1=开启，0=关闭）
+bypass_entitlement=1   ; 权益判定放行（1=开启，0=关闭）
 ```
 
-改 `0` 关掉对应功能。
+修改配置后需重启 GameViewer 生效（其中会员状态字段在切换账号或重新登录后刷新）。
 
-## 日志
+## 日志与排查
 
-日志同时写到两个地方，内容一样：
+运行日志同时输出到以下两处，内容完全一致：
 
-- **文件**：`C:\ProgramData\uu-enhance\uu-enhance.log`（每次启动追加，超过 4 MB 下次启动自动清空）
-- **实时**：用 [DebugView](https://learn.microsoft.com/sysinternals/downloads/debugview) 以管理员运行，勾 `Capture → Capture Global Win32`，过滤 `uu-enhance`
+- **日志文件**：`C:\ProgramData\uu-enhance\uu-enhance.log`（每次启动追加；文件超过 4 MB 时将在下次启动自动清空）
+- **实时调试输出**：以管理员身份运行 [DebugView](https://learn.microsoft.com/sysinternals/downloads/debugview)，勾选 `Capture → Capture Global Win32`，并设置过滤关键字 `uu-enhance`
 
-开头的 `[+1234ms]` 是进程启动后的毫秒数。`config ...` 那行会打印 ini 的实际路径。会员字段要等切账号或重新登录才落地，权益判定在下次启动生效。
+日志行首的 `[+1234ms]` 表示自进程启动以来的毫秒数，`config ...` 行会打印实际读取的 `.ini` 配置文件路径。
 
-## 安装
+## 项目结构
 
-从 [Releases](https://github.com/MiaM1ku/uu-enhance/releases) 下载 `uu-enhance-installer-<版本>.exe`，双击安装/卸载，自动定位 GameViewer；DLL 被占用时会列出进程并可一键关闭/重启。也可手动把 `version.dll` 放进 `GameViewer\bin\`。
+```text
+uu-enhance/
+├── .github/workflows/       # GitHub Actions 自动构建与发布配置
+├── installer/               # 一键安装器源码与资源（内嵌 version.dll）
+├── scripts/                 # 特征码生成校验脚本与本地研究工具
+│   ├── gen_sigs.py          # 特征码生成与校验工具
+│   └── gv-token-dump.cpp    # 本地 user_info.ini DPAPI 解密工具
+├── src/                     # version.dll 补丁源码
+│   ├── app.h                # 版本号与仓库地址定义（ASCII）
+│   ├── app.rc               # DLL VERSIONINFO 资源
+│   ├── core/                # DLL 入口、version.dll 代理、配置与日志
+│   ├── hook/                # MinHook 封装、PE 解析与特征码定位
+│   └── features/            # 远控与权益补丁实现、版本偏移与特征码数据
+├── vendor/minhook/          # MinHook 第三方库源码
+├── CLAUDE.md                # 开发与逆向维护指南
+├── CMakeLists.txt           # CMake 构建配置
+└── LICENSE                  # MIT 许可证
+```
 
-## 构建
+## 本地构建
 
-Visual Studio 2022 + CMake：
+环境要求：Visual Studio 2022（包含 C++ 桌面开发组件）与 CMake 3.20+。
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ```
 
-产物在 `build/Release/`：`version.dll` 和 `uu-enhance-installer-<版本>.exe`（DLL 已内嵌）。
+构建产物输出至 `build/Release/`：
+- `version.dll`：补丁本体
+- `uu-enhance-installer-<版本>.exe`：内嵌 `version.dll` 的一键安装器
 
-## 边界与风险
+## 风险提示
 
-- **仅供学习与研究用途**：请勿用于商业用途、二次分发牟利，或任何违反服务条款的场景。
-- 本补丁只改**本机内存里的模型与本地判定结果**，不发伪造请求。服务端下发的权益快照、对端返回的拒绝（例如多主控端 `reject_reason=2` → `multi_channel`、`3` → `international_connect`）仍按原样生效。
-- 因此：画质 / 帧率 / 码率由本机决定，本地放行即真实生效；中继节点分配若走服务端策略则以服务端为准。
-- **多主控（`multi_channel`）与跨境 / 全球远控（`international_connect`）暂不可用。** 这两项的判定发生在**创建房间时**——服务端在分配对端/中继地址之前就返回拒绝（`peer_state unavailable` + `reject_reason=2/3`），客户端只把 `reject_reason` 翻译成会员提示然后退房间，本地没有任何可作用的判定点。
-  三条路都验证过：改会员字段（本地生效、服务端不认）、改本地权益判定（这两个 feature 本地根本不会被问到，日志里没有一条 `feature=14`）、吞掉 `peer_state state=7`（服务端没下发对端地址，界面停在「初始化连接」）。**没有找到可靠的 patch 方案**，需要这两项请走官方试用 / 开通。
-- 效果可能随版本更新失效；与服务端行为相关的部分不做保证。
-- 修改客户端可能与用户协议冲突，账号与使用风险自负。
+- 本项目依赖客户端内存结构与函数特征，效果可能随 GameViewer 版本更新而失效。
+- 修改客户端行为可能与官方用户协议冲突，使用本项目所产生的账号及使用风险由使用者自行承担。
 
 ## 反馈与交流
 
-问题、适配新版本请开 [Issue](https://github.com/MiaM1ku/uu-enhance/issues)，附上 GameViewer 版本号（`文件属性 → 详细信息`）和 `C:\ProgramData\uu-enhance\uu-enhance.log` 里相关那段（见上方「日志」），能省一轮往返。
-
-也欢迎在 [LINUX DO](https://linux.do) 社区交流使用心得、反馈问题。
+- 提交新版本适配需求或问题排查，请在 [Issues](https://github.com/MiaM1ku/uu-enhance/issues) 中附上 GameViewer 版本号（可在 `GameViewer.exe` 的「文件属性 → 详细信息」查看）以及 `C:\ProgramData\uu-enhance\uu-enhance.log` 中的相关日志片段。
+- 欢迎在 [LINUX DO](https://linux.do) 社区交流使用体验与技术细节。
 
 ## License
 

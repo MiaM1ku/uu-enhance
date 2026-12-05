@@ -1,6 +1,6 @@
 #pragma once
 #include <cstdint>
-#include "resolver.h"
+#include "hook/resolver.h"
 
 // 特征码定位：把 signatures.h 里的模式在 .text 里扫成唯一函数入口。
 // 用于「小版本更新」——RVA 全部漂移但代码没变的情况下，不必改版本表。

@@ -1,6 +1,6 @@
 #pragma once
 #include <cstdint>
-#include "resolver.h"
+#include "hook/resolver.h"
 
 namespace hookset {
     struct IRecorder {

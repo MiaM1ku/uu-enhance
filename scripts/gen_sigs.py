@@ -2,8 +2,8 @@
 """生成/校验 ver::sigpat 特征码。
 
 用法：
-  # 重建 src/signatures.h（需要两个已知版本做交叉验证，任一方差异字节会被通配）
-  python3 scripts/gen_sigs.py emit --a <4.49.0.exe> --b <4.50.0.exe> -o src/signatures.h
+  # 重建 src/features/signatures.h（需要两个已知版本做交叉验证，任一方差异字节会被通配）
+  python3 scripts/gen_sigs.py emit --a <4.49.0.exe> --b <4.50.0.exe> -o src/features/signatures.h
 
   # 校验任意 exe：把 signatures.h 里的模式扫一遍，打印每个 hook 的 RVA（应唯一命中）
   python3 scripts/gen_sigs.py check --exe <new.exe>
@@ -231,7 +231,7 @@ def main():
     e.set_defaults(func=cmd_emit)
     c = sub.add_parser('check')
     c.add_argument('--exe', required=True)
-    c.add_argument('--h', default='src/signatures.h')
+    c.add_argument('--h', default='src/features/signatures.h')
     c.set_defaults(func=cmd_check)
     args = ap.parse_args()
     return args.func(args)

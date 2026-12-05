@@ -1,5 +1,5 @@
-#include "sig.h"
-#include "log.h"
+#include "hook/sig.h"
+#include "core/log.h"
 #include <cstring>
 #include <cstdlib>
 #include <vector>

@@ -1,5 +1,5 @@
-#include "resolver.h"
-#include "log.h"
+#include "hook/resolver.h"
+#include "core/log.h"
 #include <cstring>
 #include <vector>
 #include <unordered_map>
