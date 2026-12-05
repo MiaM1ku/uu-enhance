@@ -48,9 +48,23 @@
 [general]
 unlock_member=1        ; 会员状态伪装（全球会员 / 2099-12-31）
 bypass_entitlement=1   ; 放行画质·帧率·码率·中继权益
+ignore_peer_unavailable=0 ; 实验：吞掉对端 unavailable（见下）
 ```
 
 改 `0` 关掉对应功能。
+
+## 关于「服务端拒绝建房间」
+
+多通道这类**准入**判定不在客户端：拒绝以 `peer_state state=7 reason=N` 的形式从线上回来，客户端只是把 `reason` 翻成会员弹窗然后退房间（`control_connection_session`）。本地没有任何一处代码参与这个决定，所以改本地状态不会让它放行。
+
+`ignore_peer_unavailable=1` 是给这条链路留的**实验开关**：吞掉 state 7 事件（不记录、不上报 `code=5`、不退房间），用来验证「被拒之后到底还有没有可用的传输通道」。日志会打出完整状态序列：
+
+```
+peer_state state=5 reason=0        <- p2p_connected，说明通道已经建起来了
+peer_state state=7 reason=2 -> ignored (uu-enhance)
+```
+
+如果 7 之前出现过 5，说明传输已经通了、只是被准入判定踢掉，这个开关有实际意义；如果只有 7，说明服务端根本没分配对端/中继地址，吞掉也没东西可连，界面会停在连接中。默认关闭。
 
 ## 日志
 

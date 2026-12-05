@@ -42,6 +42,7 @@ TARGETS = {
     'fpsLimit':          (0x110DE70, 0x1114A80, 'kFpsLimit',      'screen_refresh_rate_limit'),
     'bitrateLimit':      (0x110C390, 0x1112FA0, 'kBitrateLimit',  'screen_custom_bitrate_limit'),
     'promptRule':        (0x1087550, 0x108E160, 'kPromptRule',    'connection_membership_prompt_rule（reason -> feature/prompt_type）'),
+    'peerState':         (0x1206910, 0x120DAB0, 'kPeerState',     'control_connection_session 的 peer_state 状态机'),
 }
 
 
@@ -170,11 +171,14 @@ def cmd_emit(args):
     for key, (ra, rb, cname, desc) in TARGETS.items():
         pat = build(a, ra)
         sa, sb = scan(a, pat), scan(b, pat)
-        ok = sa and sb and sa[0] == ra and sb[0] == rb
+        # 允许 ICF 折叠出的同码副本：只要期望地址在命中集合里就算 OK，
+        # 运行时用「离版本表里的 RVA 最近」来挑（pin_rva 的 preferNear）。
+        ok = ra in sa and rb in sb
         bad |= not ok
         fixed = sum(1 for x in pat if x is not None)
-        print(f'{key:18s} fixed={fixed:3d} a={[hex(x) for x in sa][:2]} b={[hex(x) for x in sb][:2]} '
-              f'{"OK" if ok else "*** FAIL"}')
+        extra = '' if len(sa) == 1 else f' (ICF x{len(sa)}, 取最近)'
+        print(f'{key:18s} fixed={fixed:3d} a={[hex(x) for x in sa][:3]} b={[hex(x) for x in sb][:3]} '
+              f'{"OK" if ok else "*** FAIL"}{extra}')
         out += ['',
                 f'// {desc}（4.49.0 RVA 0x{ra:X} / 4.50.0 RVA 0x{rb:X}，定值 {fixed} 字节）',
                 f'inline constexpr const char* {cname} =',

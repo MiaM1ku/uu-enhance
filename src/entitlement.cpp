@@ -181,6 +181,20 @@ void* __fastcall h_promptRule(void* out, unsigned int reason, int memberType,
     return r;
 }
 
+// control_connection_session 的 peer_state 状态机（state 5=p2p_connected，7=unavailable）。
+// 默认只记录状态序列；ini 里 ignore_peer_unavailable=1 时吞掉 state 7：
+// 不记录、不上报 code=5、不退房间，用来验证「拒绝之后到底还有没有可用的传输通道」。
+using fn_peer_state_t = void(__fastcall*)(void*, unsigned int*);
+fn_peer_state_t o_peerState = nullptr;
+void __fastcall h_peerState(void* session, unsigned int* msg) {
+    const unsigned state = msg ? msg[1] : 0xFFFFFFFFu;
+    const unsigned reason = msg ? msg[2] : 0xFFFFFFFFu;
+    const bool drop = (state == 7) && cfg::g_ignorePeerUnavailable.load(std::memory_order_relaxed);
+    uu_log("peer_state state=%u reason=%u%s", state, reason, drop ? " -> ignored (uu-enhance)" : "");
+    if (drop) return;
+    if (o_peerState) o_peerState(session, msg);
+}
+
 }  // namespace
 
 void install(uintptr_t base, const ver::EntSet& E, hookset::IRecorder& rec) {
@@ -226,6 +240,9 @@ void install(uintptr_t base, const ver::EntSet& E, hookset::IRecorder& rec) {
     if (E.promptRuleRva)
         hookset::install_at(at(E.promptRuleRva), "membershipPromptRule", "rva",
                             (void*)h_promptRule, (void**)&o_promptRule, rec);
+    if (E.stateHandlerRva)
+        hookset::install_at(at(E.stateHandlerRva), "peerState", "rva",
+                            (void*)h_peerState, (void**)&o_peerState, rec);
     uu_log("entitlement: hooks installed (member=%d entitlements=%d)",
            (int)cfg::g_unlockMember.load(), (int)cfg::g_bypassEntitlement.load());
 }

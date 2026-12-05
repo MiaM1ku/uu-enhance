@@ -164,6 +164,11 @@ static void resolve_ent(const resolver::ModRange& r, uintptr_t base, ver::EntSet
     if (E.refreshRateLimitRva && !pin_rva(r, base, "entRefreshRateLimit", ver::sigpat::kFpsLimit, 0, &E.refreshRateLimitRva)) E.refreshRateLimitRva = 0;
     if (E.bitrateLimitRva && !pin_rva(r, base, "entBitrateLimit", ver::sigpat::kBitrateLimit, 0, &E.bitrateLimitRva)) E.bitrateLimitRva = 0;
     if (E.promptRuleRva && !pin_rva(r, base, "membershipPromptRule", ver::sigpat::kPromptRule, 0, &E.promptRuleRva)) E.promptRuleRva = 0;
+    // 状态机在二进制里有 9 份 ICF 同码副本：用版本表里的 RVA 当参考点取最近的一份
+    if (E.stateHandlerRva) {
+        const uintptr_t hint = base + E.stateHandlerRva;
+        if (!pin_rva(r, base, "peerState", ver::sigpat::kPeerState, hint, &E.stateHandlerRva)) E.stateHandlerRva = 0;
+    }
 }
 
 void install_hooks(uintptr_t base) {

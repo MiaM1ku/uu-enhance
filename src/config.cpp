@@ -7,6 +7,7 @@
 namespace cfg {
     std::atomic<bool> g_unlockMember{true};
     std::atomic<bool> g_bypassEntitlement{true};
+    std::atomic<bool> g_ignorePeerUnavailable{false};
 
     static std::wstring iniDir() {
         wchar_t buf[MAX_PATH]{};
@@ -23,6 +24,7 @@ namespace cfg {
         auto p = iniPath();
         g_unlockMember = GetPrivateProfileIntW(L"general", L"unlock_member", 1, p.c_str()) != 0;
         g_bypassEntitlement = GetPrivateProfileIntW(L"general", L"bypass_entitlement", 1, p.c_str()) != 0;
+        g_ignorePeerUnavailable = GetPrivateProfileIntW(L"general", L"ignore_peer_unavailable", 0, p.c_str()) != 0;
         // 没有界面可点，ini 就是唯一的开关入口：首次跑起来就落一份默认值，方便用户直接编辑。
         if (!p.empty() && GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) save();
         uu_log("config %ls", p.empty() ? L"(none)" : p.c_str());
@@ -35,6 +37,7 @@ namespace cfg {
         if (p.empty()) return;
         WritePrivateProfileStringW(L"general", L"unlock_member", g_unlockMember ? L"1" : L"0", p.c_str());
         WritePrivateProfileStringW(L"general", L"bypass_entitlement", g_bypassEntitlement ? L"1" : L"0", p.c_str());
+        WritePrivateProfileStringW(L"general", L"ignore_peer_unavailable", g_ignorePeerUnavailable ? L"1" : L"0", p.c_str());
     }
 
     std::wstring config_path() { return iniPath(); }

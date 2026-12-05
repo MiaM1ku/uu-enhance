@@ -130,6 +130,9 @@ struct EntSet {
     // connection_membership_prompt_rule(out, reason, member_type, member_status, can_use_trial, ctx)
     // 只用来观测（把拒绝原因和它映射到的 feature/prompt_type 打进日志），不改输出。
     uintptr_t promptRuleRva;
+    // control_connection_session 的 peer_state 状态机：state 7 = unavailable(+reject_reason)。
+    // 注意这个函数在二进制里有 9 份 ICF 同码副本，定位时必须用「离本表 RVA 最近」来挑。
+    uintptr_t stateHandlerRva;
     uintptr_t imageSize;
 };
 
@@ -138,7 +141,7 @@ inline const EntSet kEnt[] = {
     { L"4.50.0.6652",
       0x938790, 0x937B00, 0x937AE0, 0x9391C0, 0x9391E0,
       0x11137A0, 0x1113AA0, 0x1112860, 0xD1ED80, 0x1114A80, 0x1112FA0,
-      0x108E160, 0x4C1C000 },
+      0x108E160, 0x120DAB0, 0x4C1C000 },
     // GameViewer 4.49.0.6162  SizeOfImage=0x4C12000
     { L"4.49.0.6162",
       0x9332A0,   // user_info_query apply（写 +0x868/+0x870/+0x874/+0x8B4）
@@ -153,6 +156,7 @@ inline const EntSet kEnt[] = {
       0x110DE70,  // screen_refresh_rate_limit(rule, fps, device_ctx) -> fps
       0x110C390,  // screen_custom_bitrate_limit(rule, service_mbps, ctx) -> mbps
       0x1087550,  // connection_membership_prompt_rule（只做日志观测）
+      0x1206910,  // control_connection_session peer_state 状态机（9 份 ICF，取最近）
       0x4C12000 },
 };
 

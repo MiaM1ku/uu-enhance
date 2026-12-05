@@ -72,4 +72,8 @@ inline constexpr const char* kBitrateLimit =
 inline constexpr const char* kPromptRule =
     "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 E8 FE FF FF 48 81 EC 18 02 00 00 0F 29 B4 24 00 02 00 00";
 
+// control_connection_session 的 peer_state 状态机（4.49.0 RVA 0x1206910 / 4.50.0 RVA 0x120DAB0，定值 34 字节）
+inline constexpr const char* kPeerState =
+    "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 00 FF FF FF 48 81 EC 00 02 00 00 48 8B 05 ?? ?? ?? ??";
+
 }}  // namespace ver::sigpat
