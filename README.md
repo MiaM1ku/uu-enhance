@@ -42,7 +42,16 @@
 
 实现方式：会员字段（`member_type` / `member_status` / `member_expired_at`）在 `user_info_query` 落地后原地覆写；画质、帧率、码率、通用 feature 四类权益判定统一改成 `allowed`。不改网络请求，不伪造登录态。
 
-**开关**：托盘右键 → 「会员状态伪装」「放行画质·帧率·码率·中继权益」，勾选状态写进 `%ProgramData%\uu-enhance\uu-enhance.ini`（`unlock_member` / `bypass_entitlement`）。会员字段在切账号或重新登录后落地，权益判定立即生效。
+**开关**：没有界面（v1.3.2 起不再启动托盘图标）。首次运行会在 `%ProgramData%\uu-enhance\uu-enhance.ini` 写出默认值，改完重启 GameViewer 生效：
+
+```ini
+[general]
+unlock_member=1        ; 会员状态伪装（全球会员 / 2099-12-31）
+bypass_entitlement=1   ; 放行画质·帧率·码率·中继权益
+auto_update_check=1    ; 安装器启动时检查新版本
+```
+
+改 `0` 关掉对应功能；ini 路径每次启动都会打进 DebugView 日志（`config C:\ProgramData\uu-enhance\uu-enhance.ini`）。会员字段要等切账号或重新登录才落地，权益判定在下次启动生效。
 
 ## 安装
 

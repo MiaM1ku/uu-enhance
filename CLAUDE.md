@@ -13,7 +13,7 @@ cmake --build build --config Release
 - `version.dll` — 补丁本体
 - `uu-enhance-installer.exe` — 一键安装器（内嵌完整 DLL）
 
-**注意**：源码含 UTF-8 中文注释，CMakeLists.txt 里的 `/utf-8` 不能去掉，否则 MSVC 按 936 码页误读会编译失败。`src/app.h` 只能写 ASCII（rc.exe 用系统 ANSI 码页读它），中文显示名放在 `tray.cpp` 和 `installer.cpp` 里。
+**注意**：源码含 UTF-8 中文注释，CMakeLists.txt 里的 `/utf-8` 不能去掉，否则 MSVC 按 936 码页误读会编译失败。`src/app.h` 只能写 ASCII（rc.exe 用系统 ANSI 码页读它），中文显示名放在 `installer.cpp` 里。
 
 ## 版本号
 
@@ -27,13 +27,13 @@ cmake --build build --config Release
 
 改版本号**只改这一个文件**，DLL（app.rc）和安装器（installer.rc）的 VERSIONINFO 都从这里 include。
 
-GitHub 仓库地址也在这里（`UURE_GITHUB` / `UURE_GITHUB_W`），安装器的更新检查和托盘菜单的"项目主页"链接都用它。
+GitHub 仓库地址也在这里（`UURE_GITHUB` / `UURE_GITHUB_W`），安装器的更新检查用它。
 
 ## 发布流程
 
 1. **改版本号**：编辑 `src/app.h`，同时改 `UURE_VERSION`、`UURE_VERSION_W`、`UURE_VERSION_RC` 三个宏。
 2. **构建**：`cmake --build build --config Release`。确认 `build/Release/` 下 DLL 和安装器都更新了。
-3. **测试**：把产出的 `version.dll` 丢进 GameViewer 的 `bin\` 目录，启动 GameViewer，确认日志写出、各功能正常（默认不显示托盘图标）。用安装器测一遍安装/卸载/更新流程。
+3. **测试**：把产出的 `version.dll` 丢进 GameViewer 的 `bin\` 目录，启动 GameViewer，确认日志写出、各功能正常。用安装器测一遍安装/卸载/更新流程。
 4. **提交 + 打 tag**：
    ```powershell
    git add -A
@@ -70,7 +70,7 @@ src/           补丁本体
   sig.cpp      特征码扫描（.text 里定位函数入口，小版本更新靠它，不用改版本表）
   signatures.h 自动生成的特征码（scripts/gen_sigs.py emit 产出，勿手改）
   resolver.cpp 抗更新定位器（字符串 + .pdata）
-  tray.cpp     系统托盘菜单（默认不启动）
+  tray.cpp     系统托盘菜单 —— **自 v1.3.2 起 `start_tray()` 不再被调用，是死代码**，别照着它写文档
   config.cpp   ini 读写
   offsets.h    4.50.0 / 4.49.0 / 4.42.1 / 4.40.1 / 4.40.0 isControlled / DeviceDesktopScene RVA
                以及 4.50.0 / 4.49.0 的会员字段偏移与权益判定 RVA（ver::kEnt）；只是快路径，
@@ -132,8 +132,9 @@ hook 点（全部在 `ver::kEnt` 里，只有 4.49.0.6162 填了值）：
 （`reject_reason=2` → feature 14 multi_channel、`3` → feature 13 international_connect）。
 那条路径由对端决定，本地不能单方面改；要动就得伪造 attach 的那份 pb 表。
 
-托盘菜单两个开关：`unlock_member`（会员字段，切账号/重登后生效）与
-`bypass_entitlement`（权益判定，立即生效），写进 `%ProgramData%\uu-enhance\uu-enhance.ini`。
+两个开关在 `%ProgramData%\uu-enhance\uu-enhance.ini`（**没有界面**：v1.3.2 起托盘不再启动）：
+`unlock_member` 控制会员字段伪装（切账号/重登后生效）、`bypass_entitlement` 控制权益判定（下次启动生效）。
+`cfg::load()` 首次运行会写出默认值，并把 ini 路径打进日志，方便用户直接改。
 
 ## 适配 GameViewer 新版本
 

@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <string>
+#include "log.h"
 
 namespace cfg {
     std::atomic<bool> g_autoUpdate{true};
@@ -24,6 +25,9 @@ namespace cfg {
         g_autoUpdate = GetPrivateProfileIntW(L"general", L"auto_update_check", 1, p.c_str()) != 0;
         g_unlockMember = GetPrivateProfileIntW(L"general", L"unlock_member", 1, p.c_str()) != 0;
         g_bypassEntitlement = GetPrivateProfileIntW(L"general", L"bypass_entitlement", 1, p.c_str()) != 0;
+        // 没有界面可点，ini 就是唯一的开关入口：首次跑起来就落一份默认值，方便用户直接编辑。
+        if (!p.empty() && GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) save();
+        uu_log("config %ls", p.empty() ? L"(none)" : p.c_str());
     }
 
     void save() {
