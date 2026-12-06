@@ -24,6 +24,14 @@ static DWORD WINAPI init_thread(LPVOID) {
     cfg::load();
     install_hooks(base);
     uu_log("controller ready");
+    MessageBoxW(
+        nullptr,
+        L"本补丁为免费开源软件，开源仓库：\n"
+        UURE_GITHUB_W L"\n\n"
+        L"如果您是通过付费渠道购买的，请立即投诉并申请退款。\n"
+        L"本补丁仅供学习与研究用途，请在下载后 24 小时内删除。",
+        L"UU远程增强 v" UURE_VERSION_W,
+        MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
     return 0;
 }
 
